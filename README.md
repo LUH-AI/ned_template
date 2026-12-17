@@ -1,8 +1,4 @@
-# ned-template
-
-[![Doc Status](https://github.com/theeimer/ned_template/actions/workflows/docs.yaml/badge.svg)](https://github.com/theeimer/ned_template/actions/workflows/docs.yaml)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-
+# Ned Template
 
 Starter code for our helful Neds
 
