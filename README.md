@@ -52,11 +52,16 @@ See the [documentation](https://luh-ai.github.io/ned_template/) for details and 
 With the robot connected, keep the space around it clear and run:
 
 ```bash
-python examples/lift_and_grip.py --ip 10.10.10.10
+python demos/lift_and_grip.py --ip 10.10.10.10
 ```
 
 The arm moves home, lifts 8 cm, opens/closes/opens the gripper, and goes back to sleep.
 Options: `--lift <metres>`, `--speed <percent>`. Press the robot's emergency stop if
 anything looks wrong.
+
+## Demos
+
+See [demos/](demos/README.md), e.g. [tic-tac-toe against Ned](demos/tic_tac_toe/README.md)
+with a printable playmat.
 
 Offline unit tests (no robot needed): `make test`.

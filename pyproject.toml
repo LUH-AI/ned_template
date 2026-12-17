@@ -31,11 +31,11 @@ classifiers = [
 license = { file = "LICENSE" }
 
 [project.optional-dependencies]
-dev = ["ned-template[docs, tooling, test, examples]"]
+dev = ["ned-template[docs, tooling, test, demos]"]
 tooling = ["commitizen", "pre-commit", "ruff", "mypy"]
 
-test = ["pytest>=7", "pytest-cov", "ned-template[examples]"]
-examples = []
+test = ["pytest>=7", "pytest-cov", "ned-template[demos]"]
+demos = ["matplotlib", "pyyaml"]
 docs = [
   "automl_sphinx_theme",
 ]
@@ -78,7 +78,7 @@ changelog_start_rev = "1.0.0"
 [tool.ruff]
 target-version = "py310"
 line-length = 88
-src = ["src", "tests", "examples"]
+src = ["src", "tests", "demos"]
 exclude = [
   ".bzr",
   ".direnv",
@@ -194,11 +194,19 @@ ignore = [
   "PLR2004",
   "PD901",   #  X is a bad variable name. (pandas)
   "TCH",
-  "N803"
+  "N803",
+  "S311",
+  "PLC0415",
+  "D101",
+  "D102",
+  "D107",
+  "ARG002",
+  "E501",
 ]
 
 "__init__.py" = ["I002"]
-"examples/*" = ["INP001", "I002", "E741", "D101", "D103", "T20", "D415", "ERA001", "E402", "E501"]
+"demos/**" = ["INP001", "I002", "E741", "D101", "D102", "D103", "D107", "T20", "D415", "ERA001", "E402", "E501",
+  "S311", "PLR2004", "PLC0415"]
 "docs/*" = ["INP001"]
 
 

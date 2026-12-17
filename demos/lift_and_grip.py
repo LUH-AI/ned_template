@@ -2,7 +2,7 @@
 
 Run from the repository root (keep ~50 cm around the robot clear)::
 
-    python examples/lift_and_grip.py --ip 10.10.10.10
+    python demos/lift_and_grip.py --ip 10.10.10.10
 
 The robot will:
     1. calibrate (if needed) and detect the mounted tool,
@@ -17,7 +17,6 @@ import logging
 import time
 
 from pyniryo import RobotAxis, ToolID
-
 from robot_init import connect, default_ip
 
 GRIPPERS = {ToolID.GRIPPER_1, ToolID.GRIPPER_2, ToolID.GRIPPER_3}

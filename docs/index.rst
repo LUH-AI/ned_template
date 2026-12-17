@@ -8,6 +8,7 @@ Home of Ned
    getting_started
    basic_usage/index
    advanced_usage/index
+   demos/index
    manuals
    faq
 

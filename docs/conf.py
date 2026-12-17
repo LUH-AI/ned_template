@@ -22,3 +22,6 @@ automl_sphinx_theme.set_options(globals(), options)
 # automl_sphinx_theme adds a broken templates path ("['...']/templates") that
 # Sphinx >= 9 rejects; the theme's setup() already registers the correct one.
 templates_path = [p for p in templates_path if not p.startswith("[")]  # noqa: F821
+
+# The theme enables a sphinx-gallery for ../examples; our demos are plain scripts.
+extensions = [e for e in extensions if e != "sphinx_gallery.gen_gallery"]  # noqa: F821

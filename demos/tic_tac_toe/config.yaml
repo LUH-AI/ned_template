@@ -1,0 +1,49 @@
+# Settings for the tic-tac-toe demo. Edit, then re-run.
+
+# Name of the workspace you created in Niryo Studio from the playmat markers.
+workspace_name: tictactoe
+
+# Probability that the robot plays the best move; otherwise it plays randomly.
+best_move_probability: 0.8
+
+robot_color: blue
+human_color: red
+
+# Arm joints (radians) from which the wrist camera looks at the mat.
+# Record them for your setup with `python demos/tic_tac_toe/play.py --setup`.
+observation_joints: null
+
+# Heights above the mat (metres) for picking up / putting down a chip.
+# "auto" picks values for the mounted tool (vacuum pump: chip top, gripper: low).
+pick_height_offset: auto
+place_height_offset: auto
+
+# Max arm speed in percent.
+max_velocity: 60
+
+# Camera stream tweaks for poor lighting (1.0 = unchanged).
+camera:
+  brightness: 1.0
+  contrast: 1.0
+  saturation: 1.3
+
+# HSV thresholds (OpenCV ranges: H 0-179, S/V 0-255). Red wraps around H=0,
+# so for red the hue range given here is the part that is *excluded*.
+colors:
+  red:  {hsv_min: [12, 70, 50], hsv_max: [168, 255, 255], invert_hue: true}
+  blue: {hsv_min: [90, 70, 40], hsv_max: [130, 255, 255], invert_hue: false}
+
+# A cell counts as occupied when this fraction of a chip's area is coloured.
+min_chip_fraction: 0.45
+
+# Playmat geometry in millimetres. The playmat generator and the vision code
+# both read this, so re-print the mat after changing it.
+playmat:
+  cell_mm: 44.0
+  chip_mm: 39.0
+  chip_height_mm: 7.0
+  stock_cols: 2
+  stock_rows: 3
+  margin_mm: 15.0
+  gap_mm: 8.0
+  marker_radius_mm: 11.0

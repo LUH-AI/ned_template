@@ -1,12 +1,12 @@
 Test Example
 ============
 
-``examples/lift_and_grip.py`` checks that everything works. With the robot
+``demos/lift_and_grip.py`` checks that everything works. With the robot
 connected and the space around it clear, run:
 
 .. code-block:: bash
 
-    python examples/lift_and_grip.py --ip 10.10.10.10
+    python demos/lift_and_grip.py --ip 10.10.10.10
 
 The robot will:
 

@@ -14,4 +14,5 @@ def get_other_requirements():
 setup(
     version="0.1.0",
     packages=find_packages(exclude=['tests']),
+    py_modules=['robot_init'],  # importable everywhere after `pip install -e .`
 )
