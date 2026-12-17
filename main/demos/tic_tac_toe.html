@@ -230,6 +230,11 @@
   </a>
  </li>
  <li class="toc-h2 nav-item toc-entry">
+  <a class="reference internal nav-link" href="#robot-vs-robot">
+   Robot vs robot
+  </a>
+ </li>
+ <li class="toc-h2 nav-item toc-entry">
   <a class="reference internal nav-link" href="#tuning">
    Tuning
   </a>
@@ -301,6 +306,38 @@ orange when something needs fixing (the terminal says what). Ned detects a move
 once a new red chip has lain still for two camera frames. After each game Ned
 puts its chips back and waits until the red chips are removed. Stop with
 <code class="docutils literal notranslate"><span class="pre">Ctrl+C</span></code>.</p>
+</section>
+<section id="robot-vs-robot">
+<h2>Robot vs robot<a class="headerlink" href="#robot-vs-robot" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">demos/tic_tac_toe/duel.py</span></code> lets two Neds play each other. <strong>Pumpy</strong> (vacuum
+pump, blue) sits at the left edge and <strong>Grippy</strong> (gripper, red) at the right
+edge of the A3 duel mat (<code class="docutils literal notranslate"><span class="pre">playmat_duel.pdf</span></code>). Each robot has its own chip area
+on its side. Only one arm is ever over the mat: the robot whose turn it isn’t
+parks at its <code class="docutils literal notranslate"><span class="pre">rest_joints</span></code>, turned away from the mat.</p>
+<a class="reference internal image-reference" href="https://raw.githubusercontent.com/LUH-AI/ned_template/main/demos/tic_tac_toe/playmat_duel.png"><img alt="The duel playmat" src="https://raw.githubusercontent.com/LUH-AI/ned_template/main/demos/tic_tac_toe/playmat_duel.png" width="600" />
+</a>
+<ol class="arabic">
+<li><p>Print <code class="docutils literal notranslate"><span class="pre">playmat_duel.pdf</span></code> on A3 at 100 % and place the robots at the two
+short edges.</p></li>
+<li><p>Put both robots on the <strong>same network</strong> with different IPs, e.g. both
+joined to one Wi-Fi router via Niryo Studio. Their hotspots and default
+Ethernet addresses don’t work for two robots.</p></li>
+<li><p>Teach the <code class="docutils literal notranslate"><span class="pre">tictactoe</span></code> workspace on each robot (markers 1 to 4 as printed),
+and check that each robot’s rest pose in <code class="docutils literal notranslate"><span class="pre">config_duel.yaml</span></code> is free space.</p></li>
+<li><p>Teach each camera position, one robot at a time:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>demos/tic_tac_toe/duel.py<span class="w"> </span>--setup<span class="w"> </span><span class="m">1</span><span class="w"> </span>--ip1<span class="w"> </span>&lt;left<span class="w"> </span>robot<span class="w"> </span>IP&gt;
+python<span class="w"> </span>demos/tic_tac_toe/duel.py<span class="w"> </span>--setup<span class="w"> </span><span class="m">2</span><span class="w"> </span>--ip2<span class="w"> </span>&lt;right<span class="w"> </span>robot<span class="w"> </span>IP&gt;
+</pre></div>
+</div>
+</li>
+<li><p>Put 5 blue chips on the left and 5 red chips on the right, then start:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>demos/tic_tac_toe/duel.py<span class="w"> </span>--ip1<span class="w"> </span>&lt;left<span class="w"> </span>IP&gt;<span class="w"> </span>--ip2<span class="w"> </span>&lt;right<span class="w"> </span>IP&gt;
+</pre></div>
+</div>
+</li>
+</ol>
+<p>With both robots at <code class="docutils literal notranslate"><span class="pre">best_move_probability:</span> <span class="pre">0.8</span></code>, about half the games have a
+winner. Lower it for more decisive games.</p>
 </section>
 <section id="tuning">
 <h2>Tuning<a class="headerlink" href="#tuning" title="Link to this heading">¶</a></h2>
