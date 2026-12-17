@@ -1,6 +1,6 @@
 # Ned Template
 
-Starter code for our helful Neds
+Starter code for our helpful Neds.
 
 - Free software: BSD license
 - Documentation: https://luh-ai.github.io/ned_template/
