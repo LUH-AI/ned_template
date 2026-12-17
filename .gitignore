@@ -10,3 +10,6 @@ docs/_build/
 outputs/
 emissions.csv
 memray.bin
+docs/build/
+docs/examples/
+docs/sg_execution_times.rst

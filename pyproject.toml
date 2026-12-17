@@ -31,12 +31,12 @@ classifiers = [
 license = { file = "LICENSE" }
 
 [project.optional-dependencies]
-dev = ["ned-template[doc, tooling, test, examples]"]
+dev = ["ned-template[docs, tooling, test, examples]"]
 tooling = ["commitizen", "pre-commit", "ruff", "mypy"]
 
 test = ["pytest>=7", "pytest-cov", "ned-template[examples]"]
 examples = []
-doc = [
+docs = [
   "automl_sphinx_theme",
 ]
 

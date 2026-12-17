@@ -3,7 +3,7 @@
 Starter code for our helful Neds
 
 - Free software: BSD license
-- Documentation: https://ned-template.readthedocs.io.
+- Documentation: https://luh-ai.github.io/ned_template/
 
 
 Template for projects with the [Niryo Ned2](https://niryo.com/product/educational-desktop-robotic-arm/)
@@ -45,7 +45,7 @@ nc -vz 10.10.10.10 40001     # PyNiryo port must be open
 or directly use the `robot_init.py` script for this.
 
 Set `export NED2_IP=<ip>` to change the default IP for all scripts.
-See [docs/basic_usage/index.rst](docs/basic_usage/index.rst) for details and troubleshooting.
+See the [documentation](https://luh-ai.github.io/ned_template/) for details and troubleshooting.
 
 ## Test Example
 
