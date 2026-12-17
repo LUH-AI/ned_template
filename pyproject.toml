@@ -2,23 +2,15 @@
 name = "ned-template"
 version = "0.1.0"
 dependencies = [
+  "pyniryo>=1.3,<2",  # TCP client for the Niryo Ned / Ned2 (talks to the robot on port 40001)
   "typing_extensions", # Better typing
-  "tomli", 
-  "pre-commit", 
+  "tomli",
   "codecarbon",
   "memray",
   "pathos",
-  
-  
-  "pytest==6.2.4",
-  "coverage==4.5.4",
-  "ruff","hydra-core",
+  "hydra-core",
   "hydra-submitit-launcher",
   "hydra_colorlog",
-  "mypy",
-  
-  
-  
 ]
 
 requires-python = ">=3.11"
@@ -40,9 +32,9 @@ license = { file = "LICENSE" }
 
 [project.optional-dependencies]
 dev = ["ned-template[doc, tooling, test, examples]"]
-tooling = ["commitizen", "pre-commit", "ruff"]
+tooling = ["commitizen", "pre-commit", "ruff", "mypy"]
 
-test = ["pytest", "pytest-coverage", "pytest-cases", "ned-template[examples]"]
+test = ["pytest>=7", "pytest-cov", "ned-template[examples]"]
 examples = []
 doc = [
   "automl_sphinx_theme",
@@ -86,8 +78,33 @@ changelog_start_rev = "1.0.0"
 [tool.ruff]
 target-version = "py310"
 line-length = 88
-show-source = true
 src = ["src", "tests", "examples"]
+exclude = [
+  ".bzr",
+  ".direnv",
+  ".eggs",
+  ".git",
+  ".hg",
+  ".mypy_cache",
+  ".nox",
+  ".pants.d",
+  ".ruff_cache",
+  ".svn",
+  ".tox",
+  ".venv",
+  "__pypackages__",
+  "_build",
+  "buck-out",
+  "build",
+  "dist",
+  "node_modules",
+  "venv",
+  "docs",
+  "*plotting*",
+  "*hydra_utils*"
+]
+
+[tool.ruff.lint]
 extend-safe-fixes = ["ALL"]
 
 # Allow unused variables when underscore-prefixed.
@@ -164,33 +181,9 @@ ignore = [
   "ERA001"
 ]
 
-exclude = [
-  ".bzr",
-  ".direnv",
-  ".eggs",
-  ".git",
-  ".hg",
-  ".mypy_cache",
-  ".nox",
-  ".pants.d",
-  ".ruff_cache",
-  ".svn",
-  ".tox",
-  ".venv",
-  "__pypackages__",
-  "_build",
-  "buck-out",
-  "build",
-  "dist",
-  "node_modules",
-  "venv",
-  "docs",
-  "*plotting*",
-  "*hydra_utils*"
-]
 
 # Exclude a variety of commonly ignored directories.
-[tool.ruff.per-file-ignores]
+[tool.ruff.lint.per-file-ignores]
 "tests/*.py" = [
   "S101",
   "D103",
@@ -209,8 +202,8 @@ exclude = [
 "docs/*" = ["INP001"]
 
 
-[tool.ruff.isort]
-known-first-party = ["amltk"]
+[tool.ruff.lint.isort]
+known-first-party = ["ned_template"]
 known-third-party = ["sklearn"]
 no-lines-before = ["future"]
 required-imports = ["from __future__ import annotations"]
@@ -218,10 +211,10 @@ combine-as-imports = true
 extra-standard-library = ["typing_extensions"]
 force-wrap-aliases = true
 
-[tool.ruff.pydocstyle]
+[tool.ruff.lint.pydocstyle]
 convention = "google"
 
-[tool.ruff.pylint]
+[tool.ruff.lint.pylint]
 max-args = 10 # Changed from default of 5
 
 [tool.mypy]
@@ -264,5 +257,6 @@ module = [
   "loky.*",
   "metahyper.*",
   "neps.*",
+  "pyniryo.*",
 ]
 ignore_missing_imports = true
