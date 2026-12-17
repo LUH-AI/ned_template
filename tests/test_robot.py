@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-from ned_template import robot as robot_mod
+from . import robot as robot_mod
 
 
 @pytest.fixture

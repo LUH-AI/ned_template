@@ -18,7 +18,7 @@ import time
 
 from pyniryo import RobotAxis, ToolID
 
-from ned_template.robot import connect, default_ip
+from robot_init import connect, default_ip
 
 GRIPPERS = {ToolID.GRIPPER_1, ToolID.GRIPPER_2, ToolID.GRIPPER_3}
 
