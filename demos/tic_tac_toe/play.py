@@ -23,7 +23,13 @@ import time
 
 import cv2
 import game
-from layout import DEFAULT_CONFIG, layout_from_config, load_config, save_config
+import numpy as np
+from layout import (
+    DEFAULT_CONFIG,
+    layout_from_config,
+    load_config,
+    save_observation_joints,
+)
 from pyniryo import JointsPosition, NiryoRobotException, ToolID
 from pyniryo.vision.image_functions import uncompress_image, undistort_image
 from robot_init import connect, default_ip
@@ -32,7 +38,7 @@ from vision import ChipDetector, MatView, find_marker_corners
 LED = {"human": [0, 200, 0], "robot": [0, 80, 255], "problem": [255, 120, 0]}
 VACUUM = {ToolID.VACUUM_PUMP_1, ToolID.VACUUM_PUMP_2}
 GRIPPERS = {ToolID.GRIPPER_1, ToolID.GRIPPER_2, ToolID.GRIPPER_3}
-MIN_MAT_WIDTH_PX = 450  # below this the markers get unreliable on a poor camera
+MIN_PX_PER_MM = 1.4  # below this the markers get unreliable on a poor camera
 
 
 class TicTacToeRobot:
@@ -46,6 +52,8 @@ class TicTacToeRobot:
         self.me = config["robot_color"]
         self.human = config["human_color"]
         self.workspace = config["workspace_name"]
+        self.name = config.get("name", "Ned")
+        self.stock_area = config.get("stock_area")  # duel: only use our side's chip area
         self._intrinsics = None
         self._at_observation = False
         self._check_workspace()
@@ -76,6 +84,10 @@ class TicTacToeRobot:
         else:
             raise SystemExit(f"Mounted tool {tool.name} can't pick chips; "
                              "use the vacuum pump or a gripper.")
+        expected = self.config.get("expected_tool")  # duel: "vacuum" or "gripper"
+        kind = "vacuum" if tool in VACUUM else "gripper"
+        if expected and expected != kind:
+            raise SystemExit(f"{self.name} should have a {expected} but has {tool.name} mounted.")
         pick = self.config.get("pick_height_offset", "auto")
         place = self.config.get("place_height_offset", "auto")
         self.pick_h = auto_pick if pick == "auto" else float(pick)
@@ -148,11 +160,11 @@ class TicTacToeRobot:
     def play_cell(self, cell: int) -> None:
         """Take one of our chips from the stock area and put it on ``cell``."""
         while True:
-            chips = self.look_stable().stock_chips(self.me)
+            chips = self.look_stable().stock_chips(self.me, self.stock_area)
             if chips:
                 break
             self.led("problem")
-            print(f"I have no {self.me} chips left - please put some in the robot's area.")
+            print(f"{self.name} has no {self.me} chips left - please put some in its chip area.")
             time.sleep(2)
         chip = min(chips, key=lambda s: s.center_rel[1])  # any will do
         target = self.layout.to_rel(*self.layout.cell_center_mm(cell))
@@ -181,7 +193,7 @@ class TicTacToeRobot:
         self.led("robot")
         best_p = self.config.get("best_move_probability", 0.8)
         cell, was_best = game.choose_move(board, self.me, self.human, best_p, self.rng)
-        print(f"Ned plays {cell + 1}" + ("" if was_best else "  (feeling generous)"))
+        print(f"{self.name} plays {cell + 1}" + ("" if was_best else "  (feeling generous)"))
         self.play_cell(cell)
         board = board.copy()
         board[cell] = self.me
@@ -190,40 +202,55 @@ class TicTacToeRobot:
             print("Hmm, the board doesn't look as expected after my move:\n" + game.render(seen))
         return board
 
-    def celebrate(self, result: str | None) -> None:
-        start = self.robot.get_joints()
-        j = list(start)
+    def gesture(self, outcome: str) -> None:
+        """Body language from where the arm is now: "win", "lose" or "draw"."""
+        j = list(self.robot.get_joints())
         try:
-            if result == self.me:
-                print("Ned wins!")
+            if outcome == "win":
                 self.robot.led_ring_rainbow(period=2, iterations=2)
                 for d in (0.4, -0.4, 0.4, 0.0):  # nod
                     self.robot.move(JointsPosition(*j[:4], j[4] + d, j[5]))
-            elif result == self.human:
-                print("You win - well played!")
+            elif outcome == "lose":
                 self.robot.led_ring_flashing([255, 0, 0], period=0.5, iterations=4)
                 for d in (0.25, -0.25, 0.25, 0.0):  # shake head
                     self.robot.move(JointsPosition(j[0] + d, *j[1:]))
             else:
-                print("A draw.")
                 for d in (1.0, -1.0, 0.0):  # shrug with the wrist
                     self.robot.move(JointsPosition(*j[:5], j[5] + d))
         except NiryoRobotException as e:
-            print(f"(skipped celebration: {e})")
+            print(f"(skipped gesture: {e})")
         self._at_observation = False
 
-    def tidy_up(self) -> None:
-        """Put our chips back into the stock area, then wait for an empty board."""
+    def celebrate(self, result: str | None) -> None:
+        if result == self.me:
+            print(f"{self.name} wins!")
+            self.gesture("win")
+        elif result == self.human:
+            print("You win - well played!")
+            self.gesture("lose")
+        else:
+            print("A draw.")
+            self.gesture("draw")
+
+    def go_rest(self) -> None:
+        """Park the arm out of the other player's way (duel), if configured."""
+        rest = self.config.get("rest_joints")
+        if rest:
+            self.robot.move(JointsPosition(*rest))
+            self._at_observation = False
+
+    def tidy_up(self, *, wait_for_clear_board: bool = True) -> None:
+        """Put our chips back into our stock area, then wait for an empty board."""
         view = self.look_stable()
         for cell in [i for i, c in enumerate(view.board) if c == self.me]:
-            free = view.free_stock_slots()
+            free = view.free_stock_slots(self.stock_area)
             if not free:
-                print("No free slot in the robot's area - leaving my chip on the board.")
+                print(f"No free slot in {self.name}'s chip area - leaving a chip on the board.")
                 break
             target = self.layout.to_rel(*self.layout.stock_center_mm(free[0]))
             self.move_chip(view.board_sites[cell].center_rel, target)
             view = self.look_stable()
-        if any(view.board):
+        if wait_for_clear_board and any(view.board):
             print("Please take your red chips off the board.")
             self.led("problem")
             while any(self.look_stable().board):
@@ -246,8 +273,12 @@ class TicTacToeRobot:
         return result
 
 
-def setup_mode(robot, config: dict, config_path: str) -> None:
-    """Move the arm by hand until the camera sees the whole mat, then save."""
+def setup_mode(robot, config: dict) -> list[float] | None:
+    """Move the arm by hand until the camera sees the whole mat.
+
+    Returns the arm's joints when the user presses 's', or None on 'q'.
+    """
+    joints = None
     layout = layout_from_config(config)
     detector = ChipDetector(layout, config)
     robot.set_learning_mode(True)
@@ -261,9 +292,12 @@ def setup_mode(robot, config: dict, config_path: str) -> None:
         if corners is None:
             status, colour = "markers: not all 4 found", (0, 0, 255)
         else:
-            width = (abs(corners[1][0] - corners[0][0]) + abs(corners[2][0] - corners[3][0])) / 2
-            ok = width >= MIN_MAT_WIDTH_PX
-            status = f"mat width {width:.0f}px ({'good' if ok else 'move closer'})"
+            width = (np.linalg.norm(corners[1] - corners[0])
+                     + np.linalg.norm(corners[2] - corners[3])) / 2
+            px_mm = width / layout.width_mm
+            ok = px_mm >= MIN_PX_PER_MM
+            status = (f"{px_mm:.2f} px/mm ({'good' if ok else 'too far: move closer'}"
+                      f", need {MIN_PX_PER_MM})")
             colour = (0, 180, 0) if ok else (0, 140, 255)
             for k, (x, y) in enumerate(corners):
                 cv2.circle(shown, (int(x), int(y)), 12, colour, 2)
@@ -281,12 +315,11 @@ def setup_mode(robot, config: dict, config_path: str) -> None:
             if corners is None:
                 print("Not saving: the camera doesn't see all 4 markers.")
                 continue
-            config["observation_joints"] = [round(float(v), 4) for v in robot.get_joints()]
-            save_config(config, config_path)
-            print(f"Saved observation_joints {config['observation_joints']} to {config_path}")
+            joints = [round(float(v), 4) for v in robot.get_joints()]
             break
     cv2.destroyAllWindows()
     robot.set_learning_mode(False)
+    return joints
 
 
 def main() -> None:
@@ -303,7 +336,10 @@ def main() -> None:
     config = load_config(args.config)
     with connect(args.ip, max_velocity=config.get("max_velocity", 60)) as robot:
         if args.setup:
-            setup_mode(robot, config, args.config)
+            joints = setup_mode(robot, config)
+            if joints:
+                save_observation_joints(joints, args.config)
+                print(f"Saved observation_joints {joints} to {args.config}")
             return
         if not config.get("observation_joints"):
             raise SystemExit("No camera position yet - run with --setup first.")

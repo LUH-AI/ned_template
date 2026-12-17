@@ -110,12 +110,13 @@ def mat_background(layout: Layout):
         import matplotlib.pyplot as plt
         from make_playmat import PAPER_MM, draw_playmat
 
-        fig = draw_playmat(layout, "A4")
+        paper = "A4" if layout.width_mm + 2 * layout.marker_radius_mm < 287 else "A3"
+        fig = draw_playmat(layout, paper)
         fig.set_dpi(PX_PER_MM * 25.4)
         fig.canvas.draw()
         img = cv2.cvtColor(np.asarray(fig.canvas.buffer_rgba())[:, :, :3], cv2.COLOR_RGB2BGR)
         plt.close(fig)
-        page_w, page_h = PAPER_MM["A4"]
+        page_w, page_h = PAPER_MM[paper]
         offset = ((page_w - layout.width_mm) / 2, (page_h - layout.height_mm) / 2)
         _MAT_CACHE[layout] = (img, offset)
     img, offset = _MAT_CACHE[layout]
@@ -251,25 +252,69 @@ def test_marker_1_is_identified(setup):
     assert view.board == board
 
 
-# -- end-to-end with a simulated robot ----------------------------------------------
-class FakeNed:
-    """Just enough of pyniryo's NiryoRobot to run play.py against a simulated mat.
+# -- end-to-end with simulated robots ----------------------------------------------
+class World:
+    """The simulated mat: chips in mat coordinates (mm), shared by all robots."""
 
-    Chips live in mat coordinates (mm). Camera frames are rendered from them and
-    degraded like a poor camera. The simulated human plays when the LED turns
+    def __init__(self, layout: Layout):
+        self.layout = layout
+        self.chips: list[tuple[float, float, str]] = []
+        self.robots: list[FakeNed] = []
+
+    def board(self):
+        board = [None] * 9
+        for x, y, color in self.chips:
+            for i in range(9):
+                cx, cy = self.layout.cell_center_mm(i)
+                if abs(x - cx) < self.layout.cell_mm / 2 and abs(y - cy) < self.layout.cell_mm / 2:
+                    board[i] = color
+        return board
+
+    def fill_stock(self, color: str, area: str, n: int = 5):
+        slots = [i for i in range(self.layout.n_stock) if self.layout.stock_area(i) == area]
+        self.chips += [(*self.layout.stock_center_mm(i), color) for i in slots[:n]]
+
+
+class FakeNed:
+    """Just enough of pyniryo's NiryoRobot to run the demos against a simulated mat.
+
+    Camera frames are rendered from the shared World and degraded like a poor
+    camera. With ``human=True`` a simulated human plays red when the LED turns
     green (= "your turn") and clears their chips when asked (LED orange).
+    Several FakeNeds can share one World; each then asserts that it only moves
+    or looks while every other robot is parked (base turned away from the mat).
     """
 
-    def __init__(self, layout: Layout, seed=0):
+    def __init__(self, world: World, color=B, tool=None, area="left", *, human=False,
+                 seed=0):
         from pyniryo import ToolID
 
-        self.layout = layout
+        self.world = world
+        world.robots.append(self)
+        self.layout = world.layout
+        self.color, self.area, self.human = color, area, human
         self.rng = np.random.default_rng(seed)
-        self.tool = ToolID.VACUUM_PUMP_1
-        self.chips = [(*layout.stock_center_mm(i), B) for i in range(5)]
+        self.tool = tool or ToolID.VACUUM_PUMP_1
+        self.joints = [0.0, 0.3, -1.3, 0.0, 0.0, 0.0]  # home, after calibration
         self.holding = None
         self.human_pending = False
         self.picks = []
+
+    @property
+    def chips(self):
+        return self.world.chips
+
+    def board(self):
+        return self.world.board()
+
+    # safety: only one arm over the mat
+    @property
+    def parked(self):
+        return abs(self.joints[0]) > 1.2
+
+    def _assert_alone(self, action):
+        busy = [r for r in self.world.robots if r is not self and not r.parked]
+        assert not busy, f"{action} while another robot is not parked!"
 
     # robot information / settings
     def get_workspace_list(self):
@@ -290,31 +335,28 @@ class FakeNed:
     def led_ring_solid(self, color):
         import play
 
+        if not self.human:
+            return
         if color == play.LED["human"]:
             self.human_pending = True
         elif color == play.LED["problem"]:  # human tidies up their chips
-            self.chips = [c for c in self.chips if c[2] != R]
+            self.world.chips = [c for c in self.chips if c[2] != R]
 
-    def move(self, position): ...
+    def move(self, position):
+        self.joints = [float(v) for v in position]
+        if not self.parked:
+            self._assert_alone("moving over the mat")
 
     def get_joints(self):
-        return [0.0, 0.3, -1.3, 0.0, -1.2, 0.0]
+        return list(self.joints)
 
     # camera
     def get_camera_intrinsics(self):
         mtx = np.array([[500.0, 0, 320], [0, 500.0, 240], [0, 0, 1]])
         return mtx, np.zeros((1, 5))
 
-    def board(self):
-        board = [None] * 9
-        for x, y, color in self.chips:
-            for i in range(9):
-                cx, cy = self.layout.cell_center_mm(i)
-                if abs(x - cx) < self.layout.cell_mm / 2 and abs(y - cy) < self.layout.cell_mm / 2:
-                    board[i] = color
-        return board
-
     def get_img_compressed(self):
+        self._assert_alone("looking at the mat")
         if self.human_pending:  # a so-so human: random free cell
             self.human_pending = False
             free = [i for i, v in enumerate(self.board()) if v is None]
@@ -323,8 +365,11 @@ class FakeNed:
                 self.chips.append((x + self.rng.normal(0, 3), y + self.rng.normal(0, 3), R))
         img, offset = mat_background(self.layout)
         draw_chips(img, offset, self.layout, self.chips)
-        cam = fake_camera(img, PX_PER_MM, offset, self.layout, 470, tilt=25, rng=self.rng,
-                          degrade=True)
+        # a duel robot at the right edge sees the mat upside down
+        cam = fake_camera(img, PX_PER_MM, offset, self.layout, 560 if self.layout.stock_right_cols
+                          else 470, tilt=25, rng=self.rng, degrade=True)
+        if self.area == "right":
+            cam = cv2.rotate(cam, cv2.ROTATE_180)
         # what the robot sends: JPEG bytes (pyniryo's compress_image breaks on NumPy 2)
         return cv2.imencode(".jpg", cam, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
@@ -336,14 +381,17 @@ class FakeNed:
                                y_mm=y_rel * self.layout.height_mm, height=height)
 
     def pick(self, pose):
+        self._assert_alone("picking")
+        self.joints[0] = 0.0  # arm is over the mat now
         dists = [np.hypot(x - pose.x_mm, y - pose.y_mm) for x, y, _ in self.chips]
         k = int(np.argmin(dists))
         assert dists[k] < 8, f"picked {dists[k]:.1f} mm away from the nearest chip"
-        self.holding = self.chips.pop(k)
-        assert self.holding[2] == B, "Ned picked up a human chip!"
+        self.holding = self.world.chips.pop(k)
+        assert self.holding[2] == self.color, f"{self.color} robot picked a {self.holding[2]} chip!"
         self.picks.append(dists[k])
 
     def place(self, pose):
+        self._assert_alone("placing")
         assert self.holding is not None
         self.chips.append((pose.x_mm + self.rng.normal(0, 0.5),
                            pose.y_mm + self.rng.normal(0, 0.5), self.holding[2]))
@@ -357,7 +405,9 @@ def test_full_games_with_simulated_robot(monkeypatch, capsys):
     config = load_config(DEMO / "config.yaml")
     config["observation_joints"] = [0.0, 0.3, -1.3, 0.0, -1.2, 0.0]
     layout = layout_from_config(config)
-    ned = FakeNed(layout, seed=3)
+    world = World(layout)
+    world.fill_stock(B, "left")
+    ned = FakeNed(world, human=True, seed=3)
     ttt = play.TicTacToeRobot(ned, config, rng=random.Random(3))
 
     results = []
@@ -379,3 +429,61 @@ def test_full_games_with_simulated_robot(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "doesn't look as expected" not in out, out
     assert "doesn't look like one new red chip" not in out, out
+
+
+def test_duel_with_two_simulated_robots(monkeypatch, capsys):
+    """Pump robot (left, blue) vs gripper robot (right, red) on the duel mat."""
+    import duel
+    import play
+    from pyniryo import ToolID
+
+    monkeypatch.setattr(play.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(duel.time, "sleep", lambda _s: None)
+    config = load_config(DEMO / "config_duel.yaml")
+    for p in config["players"]:
+        p["observation_joints"] = [0.0, 0.3, -1.3, 0.0, -1.2, 0.0]
+    layout = layout_from_config(config)
+    world = World(layout)
+    world.fill_stock(B, "left")
+    world.fill_stock(R, "right")
+    neds = [FakeNed(world, B, ToolID.VACUUM_PUMP_1, "left", seed=1),
+            FakeNed(world, R, ToolID.GRIPPER_1, "right", seed=2)]
+    players = [play.TicTacToeRobot(neds[k], duel.player_config(config, k),
+                                   rng=random.Random(10 + k)) for k in range(2)]
+    match = duel.Duel(players, pause=0)
+
+    results = []
+    for g in range(6):
+        result = match.play_game(first=g % 2)
+        final = world.board()
+        assert game.is_over(final), game.render(final)
+        assert game.winner(final) == result, game.render(final)
+        n_first = final.count(B if g % 2 == 0 else R)
+        assert n_first - (final.count(B) + final.count(R) - n_first) in (0, 1)
+        results.append(result)
+
+    assert len(set(results)) > 1, f"all games ended the same: {results}"
+    match.reset_board()
+    assert world.board() == [None] * 9
+    # every chip is back in its owner's area
+    for x, _y, color in world.chips:
+        bx = layout.board_origin_mm[0]
+        assert (x < bx) == (color == B), f"{color} chip ended up at x={x:.0f} mm"
+    assert all(n.parked for n in neds)
+    assert max(max(n.picks) for n in neds) < 5
+    out = capsys.readouterr().out
+    assert "doesn't look as expected" not in out, out
+
+
+def test_save_observation_joints_keeps_comments(tmp_path):
+    from layout import save_observation_joints
+
+    for name, index in (("config.yaml", 0), ("config_duel.yaml", 1)):
+        path = tmp_path / name
+        original = (DEMO / name).read_text()
+        path.write_text(original)
+        save_observation_joints([0.1, 0.2, -1.0, 0.0, -1.2, 0.05], path, index=index)
+        changed = [(a, b) for a, b in zip(original.splitlines(), path.read_text().splitlines(),
+                                          strict=True) if a != b]
+        assert len(changed) == 1
+        assert "[0.1, 0.2, -1.0, 0.0, -1.2, 0.05]" in changed[0][1]

@@ -55,6 +55,44 @@ python demos/tic_tac_toe/play.py --show    # also show what Ned sees
   game starts by itself.
 - Stop with `Ctrl+C`: Ned goes back to its rest position.
 
+## Robot vs robot: the duel
+
+Two Neds play each other: **Pumpy** (vacuum pump, blue) at the left edge and **Grippy**
+(gripper, red) at the right edge of the A3 duel mat, each next to its own chip area.
+They take turns, and only one arm is ever over the mat. The robot that isn't playing
+first parks at its `rest_joints` (by default turned 90° away from the mat).
+
+1. **Print [`playmat_duel.pdf`](playmat_duel.pdf)** on A3 at 100 %. Place the robots at
+   the two short edges, facing each other across the mat.
+2. **Put both robots on the same network** with different IPs, e.g. both joined to one
+   Wi-Fi router via Niryo Studio. Their hotspots are separate networks, and both use the
+   same default Ethernet address, so neither works for two robots.
+3. **Teach the workspace on each robot** in Niryo Studio: `tictactoe`, markers 1→4 as
+   printed. Both robots use the same marker order.
+4. **Check that the rest pose is free space** next to each robot. Edit `rest_joints` in
+   [`config_duel.yaml`](config_duel.yaml) if needed.
+5. **Teach each camera position**, one robot at a time:
+
+   ```bash
+   python demos/tic_tac_toe/duel.py --setup 1 --ip1 <left robot IP>
+   python demos/tic_tac_toe/duel.py --setup 2 --ip2 <right robot IP>
+   ```
+
+   The duel mat is wider, so the camera has to look from higher up. Aim for the
+   `px/mm` reading to say `good`.
+6. **Put 5 blue chips** on the left and **5 red chips** on the right, then start:
+
+   ```bash
+   python demos/tic_tac_toe/duel.py --ip1 <left IP> --ip2 <right IP>
+   ```
+
+   (or put the IPs into `config_duel.yaml`). After each game both robots put their
+   chips back, and the next game starts with the other robot.
+
+Each robot checks that it has its expected tool (`expected_tool`). With both at
+`best_move_probability: 0.8`, about half the games have a winner; lower it for more
+decisive games.
+
 ## Tuning
 
 Everything is in [`config.yaml`](config.yaml):
@@ -71,17 +109,21 @@ Regenerate the playmat after changing its geometry:
 ```bash
 python demos/tic_tac_toe/make_playmat.py              # A4
 python demos/tic_tac_toe/make_playmat.py --paper A3
+python demos/tic_tac_toe/make_playmat.py --config demos/tic_tac_toe/config_duel.yaml \
+    --paper A3 --out demos/tic_tac_toe/playmat_duel
 ```
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `play.py` | Robot game loop, setup mode |
+| `play.py` | Human vs robot game loop, setup mode |
+| `duel.py` | Robot vs robot (pump vs gripper) |
 | `game.py` | Rules and the 80/20 minimax player (no robot code) |
 | `vision.py` | Finds the mat markers, reads cells and stock slots |
 | `layout.py` | Mat geometry shared by the playmat and the vision code |
-| `make_playmat.py` | Generates `playmat.pdf` / `playmat.png` |
+| `make_playmat.py` | Generates the playmats (`playmat*.pdf` / `.png`) |
+| `config.yaml`, `config_duel.yaml` | Settings for the human game and the duel |
 
 Offline tests (no robot needed, including fully simulated games):
 `pytest tests/test_tic_tac_toe.py`.

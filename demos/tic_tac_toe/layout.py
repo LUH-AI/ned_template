@@ -13,10 +13,15 @@ Mat (as printed, robot sits at the top edge, the human at the bottom)::
     |   stock  stock  |     3   |    4   |    5   |
     |   stock  stock  |     6   |    7   |    8   |
     4 ------------------------------------------- 3
+
+With ``stock_right_cols > 0`` (two-robot duel) a second stock area is added to
+the right of the board; the robots then sit at the left and right edges, each
+next to its own chips.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +41,7 @@ class Layout:
     margin_mm: float = 15.0  # marker centre -> playing area
     gap_mm: float = 8.0  # stock area -> board
     marker_radius_mm: float = 11.0
+    stock_right_cols: int = 0  # second stock area right of the board (duel mat)
 
     # -- overall size ---------------------------------------------------------
     @property
@@ -49,7 +55,8 @@ class Layout:
     @property
     def width_mm(self) -> float:
         """Distance between marker 1 and marker 2 centres."""
-        return 2 * self.margin_mm + self.stock_width_mm + self.gap_mm + self.board_mm
+        right = self.gap_mm + self.stock_right_cols * self.cell_mm if self.stock_right_cols else 0
+        return 2 * self.margin_mm + self.stock_width_mm + self.gap_mm + self.board_mm + right
 
     @property
     def height_mm(self) -> float:
@@ -78,12 +85,26 @@ class Layout:
         return x0 + (col + 0.5) * self.cell_mm, y0 + (row + 0.5) * self.cell_mm
 
     @property
+    def stock_right_origin_mm(self) -> tuple[float, float]:
+        bx, _ = self.board_origin_mm
+        return bx + self.board_mm + self.gap_mm, self.stock_origin_mm[1]
+
+    @property
     def n_stock(self) -> int:
-        return self.stock_cols * self.stock_rows
+        return (self.stock_cols + self.stock_right_cols) * self.stock_rows
+
+    def stock_area(self, index: int) -> str:
+        """``"left"`` or ``"right"``: which stock area slot ``index`` belongs to."""
+        return "left" if index < self.stock_cols * self.stock_rows else "right"
 
     def stock_center_mm(self, index: int) -> tuple[float, float]:
-        row, col = divmod(index, self.stock_cols)
-        x0, y0 = self.stock_origin_mm
+        n_left = self.stock_cols * self.stock_rows
+        if index < n_left:
+            row, col = divmod(index, self.stock_cols)
+            x0, y0 = self.stock_origin_mm
+        else:
+            row, col = divmod(index - n_left, self.stock_right_cols)
+            x0, y0 = self.stock_right_origin_mm
         return x0 + (col + 0.5) * self.cell_mm, y0 + (row + 0.5) * self.cell_mm
 
     def marker_centers_mm(self) -> list[tuple[float, float]]:
@@ -100,9 +121,21 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
         return yaml.safe_load(f)
 
 
-def save_config(config: dict, path: str | Path = DEFAULT_CONFIG) -> None:
-    with open(path, "w") as f:
-        yaml.safe_dump(config, f, sort_keys=False)
+def save_observation_joints(joints: list[float], path: str | Path = DEFAULT_CONFIG,
+                            index: int = 0) -> None:
+    """Write ``joints`` into the ``index``-th ``observation_joints:`` line of the config.
+
+    Edits that one line in place, so the comments in the file survive.
+    """
+    path = Path(path)
+    lines = path.read_text().splitlines(keepends=True)
+    hits = [i for i, line in enumerate(lines) if re.match(r"\s*(- )?observation_joints:", line)]
+    if index >= len(hits):
+        raise ValueError(f"No observation_joints entry #{index + 1} in {path}")
+    i = hits[index]
+    prefix = lines[i][: lines[i].index("observation_joints:")]
+    lines[i] = f"{prefix}observation_joints: {[round(float(j), 4) for j in joints]}\n"
+    path.write_text("".join(lines))
 
 
 def layout_from_config(config: dict) -> Layout:

@@ -24,6 +24,7 @@ class Site:
     color: str | None
     fraction: dict[str, float]  # coloured area / chip area, per colour
     center_rel: tuple[float, float]  # where the chip is (or the site centre)
+    area: str = "board"  # "board", or the stock area: "left" / "right"
 
 
 @dataclass
@@ -34,11 +35,13 @@ class MatView:
     image: np.ndarray  # rectified mat image (white-balanced)
     masks: dict[str, np.ndarray] = field(repr=False, default_factory=dict)
 
-    def stock_chips(self, color: str) -> list[Site]:
-        return [s for s in self.stock_sites if s.color == color]
+    def stock_chips(self, color: str, area: str | None = None) -> list[Site]:
+        return [s for s in self.stock_sites
+                if s.color == color and (area is None or s.area == area)]
 
-    def free_stock_slots(self) -> list[int]:
-        return [i for i, s in enumerate(self.stock_sites) if s.color is None]
+    def free_stock_slots(self, area: str | None = None) -> list[int]:
+        return [i for i, s in enumerate(self.stock_sites)
+                if s.color is None and (area is None or s.area == area)]
 
 
 def _marker_candidates(gray: np.ndarray) -> list[tuple[float, float, float]]:
@@ -159,7 +162,8 @@ class ChipDetector:
         return masks
 
     # -- sites ---------------------------------------------------------------
-    def _read_site(self, masks: dict[str, np.ndarray], center_mm: tuple[float, float]) -> Site:
+    def _read_site(self, masks: dict[str, np.ndarray], center_mm: tuple[float, float],
+                   area: str = "board") -> Site:
         lay = self.layout
         chip_area_px = np.pi * (lay.chip_mm / 2 * PX_PER_MM) ** 2
         half = lay.cell_mm / 2 * PX_PER_MM * 0.95
@@ -181,7 +185,7 @@ class ChipDetector:
         best = max(fractions, key=fractions.get)
         color = best if fractions[best] >= self.min_fraction else None
         center = centers[best] if color else center_mm
-        return Site(color, fractions, lay.to_rel(*center))
+        return Site(color, fractions, lay.to_rel(*center), area)
 
     def read(self, mat_img: np.ndarray) -> MatView:
         """Classify every board cell and stock slot in a rectified mat image."""
@@ -189,7 +193,7 @@ class ChipDetector:
         masks = self.color_masks(mat_img)
         board_sites = [self._read_site(masks, self.layout.cell_center_mm(i)) for i in range(9)]
         stock_sites = [
-            self._read_site(masks, self.layout.stock_center_mm(i))
+            self._read_site(masks, self.layout.stock_center_mm(i), self.layout.stock_area(i))
             for i in range(self.layout.n_stock)
         ]
         return MatView([s.color for s in board_sites], board_sites, stock_sites, mat_img, masks)

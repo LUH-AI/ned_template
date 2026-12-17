@@ -40,7 +40,46 @@ def draw_marker(ax, x: float, y: float, r: float, *, first: bool) -> None:
         ax.add_patch(Circle((x, y), 0.28 * r, color="white", lw=0))
 
 
-def draw_playmat(layout: Layout, paper: str = "A4"):
+def _draw_stock_areas(ax, layout: Layout, page, players, text) -> None:
+    """Dashed chip outlines for the robot's (or each robot's) chips."""
+    cell = layout.cell_mm
+    duel = layout.stock_right_cols > 0
+    areas = [(*layout.stock_origin_mm, layout.stock_cols)]
+    if duel:
+        areas.append((*layout.stock_right_origin_mm, layout.stock_right_cols))
+    for k, (sx, sy, cols) in enumerate(areas):
+        width = cols * cell
+        ax.add_patch(Rectangle(page(sx, sy), width, layout.stock_rows * cell, fill=False,
+                               ec="0.35", lw=1.0, ls=(0, (4, 3))))
+        label = f"{players[k]['color']} robot's chips" if duel and players else "robot's chips"
+        ax.text(*page(sx + width / 2, sy + layout.stock_rows * cell + 3.5), label, fontsize=8,
+                ha="center", va="top", **text)
+    for i in range(layout.n_stock):
+        ax.add_patch(Circle(page(*layout.stock_center_mm(i)), layout.chip_mm / 2, fill=False,
+                            ec="0.35", lw=1.0, ls=(0, (2, 2))))
+
+
+def _draw_edge_labels(ax, layout: Layout, page_size, origin, players, text) -> None:
+    """Where the robot(s) sit, plus the title."""
+    (page_w, page_h), (ox, oy) = page_size, origin
+    r = layout.marker_radius_mm
+    if layout.stock_right_cols > 0:
+        names = ([f"{p['name']} ({p['color']})" for p in players] if players
+                 else ["ROBOT 1", "ROBOT 2"])
+        for k, x in enumerate((ox - r - 2, ox + layout.width_mm + r + 2)):
+            ax.text(x, page_h / 2, f"{names[k]} SIDE", fontsize=10, weight="bold", ha="center",
+                    va="center", rotation=90 if k == 0 else -90, **text)
+        title = "Ned2 Tic-Tac-Toe duel"
+    else:
+        ax.text(page_w / 2, oy - r - 1, "ROBOT SIDE", fontsize=10, weight="bold", ha="center",
+                va="bottom", **text)
+        title = "Ned2 Tic-Tac-Toe  -  you play red, Ned plays blue"
+    ax.text(page_w / 2, oy + layout.height_mm + r + 1, title, fontsize=10, ha="center",
+            va="top", **text)
+
+
+def draw_playmat(layout: Layout, paper: str = "A4", players: list[dict] | None = None):
+    """Draw the mat. ``players`` (duel only): left and right robot, with "name" and "color"."""
     page_w, page_h = PAPER_MM[paper]
     r = layout.marker_radius_mm
     need_w, need_h = layout.width_mm + 2 * r, layout.height_mm + 2 * r
@@ -82,15 +121,7 @@ def draw_playmat(layout: Layout, paper: str = "A4"):
         ax.text(*page(bx + col * cell + 3, by + row * cell + 3), str(i + 1), fontsize=7, ha="left",
                 va="top", color="0.45", family="DejaVu Sans")
 
-    # stock slots for the robot's chips: dashed chip outlines
-    sx, sy = layout.stock_origin_mm
-    ax.add_patch(Rectangle(page(sx, sy), layout.stock_width_mm, layout.stock_rows * cell, fill=False,
-                           ec="0.35", lw=1.0, ls=(0, (4, 3))))
-    for i in range(layout.n_stock):
-        ax.add_patch(Circle(page(*layout.stock_center_mm(i)), layout.chip_mm / 2, fill=False,
-                            ec="0.35", lw=1.0, ls=(0, (2, 2))))
-    ax.text(*page(sx + layout.stock_width_mm / 2, sy + layout.stock_rows * cell + 3.5),
-            "robot's chips", fontsize=8, ha="center", va="top", **text)
+    _draw_stock_areas(ax, layout, page, players, text)
 
     # corner markers + numbers (number order = order to teach them in Niryo Studio)
     for k, (mx, my) in enumerate(layout.marker_centers_mm()):
@@ -99,13 +130,7 @@ def draw_playmat(layout: Layout, paper: str = "A4"):
         ax.text(*page(mx + dx, my), str(k + 1), fontsize=11, weight="bold",
                 ha="left" if dx > 0 else "right", va="center", **text)
 
-    # edge labels
-    top = oy - r - 1
-    bottom = oy + layout.height_mm + r + 1
-    ax.text(page_w / 2, top, "ROBOT SIDE", fontsize=10, weight="bold", ha="center",
-            va="bottom", **text)
-    ax.text(page_w / 2, bottom, "Ned2 Tic-Tac-Toe  -  you play red, Ned plays blue",
-            fontsize=10, ha="center", va="top", **text)
+    _draw_edge_labels(ax, layout, (page_w, page_h), (ox, oy), players, text)
 
     # scale check bar, in the free strip below the board
     bar_x = ox + bx + (layout.board_mm - 100) / 2
@@ -126,8 +151,9 @@ def main() -> None:
                         help="output path without extension (writes .pdf and .png)")
     args = parser.parse_args()
 
-    layout = layout_from_config(load_config(args.config))
-    fig = draw_playmat(layout, args.paper)
+    config = load_config(args.config)
+    layout = layout_from_config(config)
+    fig = draw_playmat(layout, args.paper, config.get("players"))
     out = Path(args.out)
     fig.savefig(out.with_suffix(".pdf"))
     fig.savefig(out.with_suffix(".png"), dpi=150)

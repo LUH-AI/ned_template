@@ -1,0 +1,65 @@
+# Settings for the two-robot duel (duel.py). Edit, then re-run.
+#
+# The robots sit at the left and right (short) edges of the A3 duel mat, each
+# next to its own chip area. Only one arm is over the mat at a time: the robot
+# that isn't playing waits at its rest_joints.
+#
+# Both robots must be on the SAME network with different IPs (e.g. both joined
+# to one Wi-Fi router via Niryo Studio). Their hotspots are separate networks,
+# and both use the same default Ethernet address.
+
+players:
+  - name: Pumpy
+    ip: null                   # robot at the LEFT edge (vacuum pump); or --ip1
+    color: blue
+    stock_area: left
+    expected_tool: vacuum
+    workspace_name: tictactoe  # workspace taught on THIS robot from the mat markers
+    observation_joints: null   # set with: python demos/tic_tac_toe/duel.py --setup 1
+    # Arm turned 90 degrees sideways, away from the mat. Check this is free space!
+    rest_joints: [1.57, 0.3, -1.3, 0.0, 0.0, 0.0]
+    best_move_probability: 0.8
+    pick_height_offset: auto
+    place_height_offset: auto
+  - name: Grippy
+    ip: null                   # robot at the RIGHT edge (gripper); or --ip2
+    color: red
+    stock_area: right
+    expected_tool: gripper
+    workspace_name: tictactoe
+    observation_joints: null   # set with: python demos/tic_tac_toe/duel.py --setup 2
+    rest_joints: [-1.57, 0.3, -1.3, 0.0, 0.0, 0.0]
+    best_move_probability: 0.8
+    pick_height_offset: auto
+    place_height_offset: auto
+
+# Pause between moves (seconds), so spectators can follow.
+pause_between_moves: 1.5
+
+# Max arm speed in percent (both robots).
+max_velocity: 50
+
+camera:
+  brightness: 1.0
+  contrast: 1.0
+  saturation: 1.3
+
+colors:
+  red:  {hsv_min: [12, 70, 50], hsv_max: [168, 255, 255], invert_hue: true}
+  blue: {hsv_min: [90, 70, 40], hsv_max: [130, 255, 255], invert_hue: false}
+
+min_chip_fraction: 0.45
+
+# Duel playmat: a chip area on each side of the board. Print on A3:
+#   python demos/tic_tac_toe/make_playmat.py --config demos/tic_tac_toe/config_duel.yaml \
+#       --paper A3 --out demos/tic_tac_toe/playmat_duel
+playmat:
+  cell_mm: 44.0
+  chip_mm: 39.0
+  chip_height_mm: 7.0
+  stock_cols: 2
+  stock_rows: 3
+  stock_right_cols: 2
+  margin_mm: 15.0
+  gap_mm: 8.0
+  marker_radius_mm: 11.0
